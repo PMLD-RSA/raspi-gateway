@@ -46,21 +46,33 @@ def _iso_now() -> str:
 def _resolve_node(syncer: GatewaySyncer, device_code: str) -> dict | None:
     """Cari konfigurasi node di syncer (termasuk alias ID numerik STM32)."""
     node_info = syncer.get_node(device_code)
+    if node_info:
+        return node_info
 
-    # Alias otomatis jika Node ID numerik dari firmware baru (1, 2, atau 3)
-    if not node_info and device_code in ("1", "NODE_1", "N1"):
+    # Alias otomatis untuk Node ID numerik dari firmware STM32 (1, 2, 3, dst.)
+    if device_code in ("1", "NODE_1", "N1"):
         node_info = syncer.get_node("STM32-ATA")
-    elif not node_info and device_code in ("2", "NODE_2", "N2"):
-        node_info = syncer.get_node("STM32-ATB") or syncer.get_node("STM32-GED")
-    elif not node_info and device_code in ("3", "NODE_3", "N3"):
-        # Cek tangki ke-3 atau petakan ke node ke-2 database (STM32-GED) jika baru 2 tangki yang didaftarkan
+    elif device_code in ("2", "NODE_2", "N2"):
+        node_info = syncer.get_node("STM32-GED") or syncer.get_node("STM32-ATB")
+    elif device_code in ("3", "NODE_3", "N3"):
         node_info = (
-            syncer.get_node("STM32-ATC")
+            syncer.get_node("STM32-DLIKES")
+            or syncer.get_node("STM32-ATC")
             or syncer.get_node("STM32-BED")
             or syncer.get_node("STM32-C01")
-            or syncer.get_node("STM32-GED")
-            or syncer.get_node("STM32-ATB")
         )
+        # Jika nama tangki ke-3 di backend berbeda, ambil mapping lain selain node 1 & 2
+        if not node_info:
+            for code, info in syncer.mappings.items():
+                if code not in ("STM32-ATA", "STM32-GED", "STM32-ATB"):
+                    node_info = info
+                    break
+    elif device_code.isdigit():
+        # Untuk node ke-4 ke atas (misal "4", "5"), ambil berdasarkan urutan mapping jika belum exact match
+        idx = int(device_code) - 1
+        daftar = list(syncer.mappings.values())
+        if 0 <= idx < len(daftar):
+            node_info = daftar[idx]
 
     # Alias otomatis jika STM32-ATB belum terdaftar tapi STM32-GED ada di database
     if not node_info and device_code == "STM32-ATB" and "STM32-GED" in syncer.mappings:
